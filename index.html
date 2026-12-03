@@ -552,6 +552,21 @@
             color: var(--text-main); 
             border: 1px solid var(--border-light); 
         }
+        .visualizer-controls { flex-wrap: wrap; }
+        .sample-picker { display: flex; flex-direction: column; gap: 6px; flex: 1 1 260px; }
+        .sample-picker select { flex-grow: 0; }
+        .sample-picker input[type="search"] {
+            padding: 9px 12px;
+            border-radius: 8px;
+            background: var(--card-bg);
+            color: var(--text-main);
+            border: 1px solid var(--border-light);
+            font: inherit;
+            outline: none;
+        }
+        .sample-picker input[type="search"]:focus { border-color: #3b82f6; box-shadow: 0 0 0 3px rgba(59,130,246,.18); }
+        .sample-count { color: var(--text-muted); font-size: .75rem; min-height: 1em; }
+        
         #igv-div { 
             border: 1px solid var(--border-light); 
             border-radius: 12px; 
@@ -904,14 +919,21 @@
             <div id="visualTab" class="tab-content">
                 <div class="visualizer-controls">
                     <label><strong>Select Sample:</strong></label>
-                    <select id="sampleSelect1" onchange="updateIGV()">
-                        <option value="">-- Choose Sample 1 --</option>
-                    </select>
-
-                    <select id="sampleSelect2" onchange="updateIGV()">
-                        <option value="">-- Choose Sample 2 --</option>
-                    </select>
-                </div>
+                    <div class="sample-picker">
+                        <input type="search" id="sampleSearch1" placeholder="🔍 Search sample 1 (e.g. SRR1793405)" autocomplete="off">
+                        <select id="sampleSelect1" onchange="updateIGV()">
+                            <option value="">-- Choose Sample 1 --</option>
+                        </select>
+                        <small id="sampleCount1" class="sample-count"></small>
+                    </div>
+                    
+                    <div class="sample-picker">
+                        <input type="search" id="sampleSearch2" placeholder="🔍 Search sample 2" autocomplete="off">
+                        <select id="sampleSelect2" onchange="updateIGV()">
+                            <option value="">-- Choose Sample 2 --</option>
+                        </select>
+                        <small id="sampleCount2" class="sample-count"></small>
+                    </div>
                 <div id="igv-div"></div>
                 <div class="ref-section">
                     <h4 style="margin-bottom: 15px;">📜 References</h4>
@@ -1220,19 +1242,51 @@
             "C4242_MKDN240023896-1A_22GVKHLT4_L8_sorted_dedup.bam"
         ];
 
-        window.addEventListener('DOMContentLoaded', () => {
-            const select1 = document.getElementById('sampleSelect1');
-            const select2 = document.getElementById('sampleSelect2');
+        function fillSampleSelect(sel, query) {
+            const q = query.trim().toLowerCase();
+            const keep = sel.value;                        // نمونه‌ی انتخاب‌شده همیشه در لیست بماند
+            const placeholder = sel.options[0].cloneNode(true);
+            sel.innerHTML = '';
+            sel.appendChild(placeholder);
+            let n = 0;
             bamFiles.forEach(file => {
-                let opt1 = document.createElement('option');
-                opt1.value = file;
-                opt1.innerHTML = file.split('_')[0];
-                select1.appendChild(opt1);
-
-                let opt2 = document.createElement('option');
-                opt2.value = file;
-                opt2.innerHTML = file.split('_')[0];
-                select2.appendChild(opt2);
+                const match = !q || file.toLowerCase().includes(q);
+                if (!match && file !== keep) return;
+                const o = document.createElement('option');
+                o.value = file;
+                o.textContent = file.split('_')[0];
+                if (file === keep) o.selected = true;
+                sel.appendChild(o);
+                if (match) n++;
+            });
+            return n;
+        }
+        
+        window.addEventListener('DOMContentLoaded', () => {
+            [1, 2].forEach(i => {
+                const sel = document.getElementById('sampleSelect' + i);
+                const inp = document.getElementById('sampleSearch' + i);
+                const cnt = document.getElementById('sampleCount' + i);
+                if (!sel || !inp) return;
+        
+                const refresh = () => {
+                    const n = fillSampleSelect(sel, inp.value);
+                    cnt.textContent = inp.value.trim() ? (n + (n === 1 ? ' match' : ' matches')) : '';
+                };
+                refresh();
+        
+                inp.addEventListener('input', refresh);
+                inp.addEventListener('keydown', e => {
+                    if (e.key !== 'Enter') return;
+                    e.preventDefault();
+                    const first = [...sel.options].find(o => o.value && o.value.toLowerCase().includes(inp.value.trim().toLowerCase()));
+                    if (!first) return;
+                    sel.value = first.value;
+                    inp.value = '';
+                    refresh();
+                    updateIGV();
+                });
+                sel.addEventListener('change', () => { inp.value = ''; refresh(); });
             });
         });
 
